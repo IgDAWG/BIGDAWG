@@ -1,6 +1,6 @@
 #' Genotype List String Conversion
 #'
-#' Main Workhorse wrapper for cross converting columnar table to GL string representaion.
+#' Main Workhorse wrapper for cross converting columnar table to GL string representation.
 #' @param Data String File name or R Data Frame.
 #' @param Convert String Direction for conversion.
 #' @param File.Output String Type of File.Output.

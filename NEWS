@@ -1,4 +1,8 @@
-Changes in versoon 3.1.0 (2026-04-29)
+Changes in version 3.1.1 (2026-12-08)
+   o Converted URLs for publications referenced in GL String and GLSconvert documentation to DOIs.
+   o Corrected typos in function documentation.
+
+Changes in version 3.1.0 (2026-04-29)
    o Removed reference to http://tools.immunogenomics.org from the DESCRIPTION.
    o Added the Data.Type parameter to the BIGDAWG() function to identify the 'motif' data type.
    o Added Livia Tran as a package author.

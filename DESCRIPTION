@@ -1,8 +1,8 @@
 Package: BIGDAWG
 Type: Package
-Title: Case-Cotrol Analysis of Multi-Allelic Loci
-Version: 3.1.0
-Date: 2026-04-29
+Title: Case-Control Analysis of Multi-Allelic Loci
+Version: 3.1.1
+Date: 2026-12-08
 Authors@R: c(person("Derek","Pappas",role = "aut",email = "djpappas75@gmail.com"),
                person("Livia","Tran",role = "aut",email = "Livia.Tran@ucsf.edu"),
                person("Steve","Mack",role = c("aut", "cre"),email = "Steven.Mack@ucsf.edu"),
@@ -17,5 +17,5 @@ Depends: R (>= 4.0.0)
 Imports: XML, haplo.stats, parallel
 Suggests: knitr, rmarkdown
 VignetteBuilder: knitr
-RoxygenNote: 7.3.3
 Encoding: UTF-8
+Config/roxygen2/version: 8.1.0
