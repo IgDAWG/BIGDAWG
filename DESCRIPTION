@@ -15,7 +15,7 @@ License: GPL (>= 3)
 LazyData: True
 Depends: R (>= 4.0.0)
 Imports: XML, haplo.stats, parallel
-Suggests: knitr, rmarkdown
+Suggests: knitr, rmarkdown, testthat
 VignetteBuilder: knitr
 Encoding: UTF-8
 Config/roxygen2/version: 8.1.0
