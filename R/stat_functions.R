@@ -1,3 +1,121 @@
+#' Upper Confidence Limit for Two-Sided Minimum-Likelihood Fisher's Exact Test
+#'
+#' Computes the exact upper confidence bound matching the two-sided minimum-likelihood
+#' p-value returned by \code{stats::fisher.test()} (Fay, 2010).
+#' @param tab A 2x2 contingency table.
+#' @param u_cent Central upper confidence bound from \code{fisher.test()}.
+#' @param alpha Significance level (e.g., 0.05 for a 95% confidence interval).
+#' @param tol Relative convergence tolerance.
+#' @note This function is for internal BIGDAWG use only.
+.fisher_minlike_upper <- function(tab, u_cent, alpha = 0.05, tol = 1e-6) {
+  m <- sum(tab[, 1L])
+  n <- sum(tab[, 2L])
+  k <- sum(tab[1L, ])
+  x <- tab[1L, 1L]
+  lo <- max(0L, k - n)
+  hi <- min(k, m)
+  if (lo == hi || x == hi) return(Inf)
+
+  support <- lo:hi
+  logdc <- dhyper(support, m, n, k, log = TRUE)
+  logdc_x <- logdc[x - lo + 1L]
+
+  p_le_ge <- function(or, x_ge) {
+    if (or <= 0) return(c(as.numeric(lo <= x), as.numeric(lo >= x_ge)))
+    if (is.infinite(or)) return(c(as.numeric(hi <= x), as.numeric(hi >= x_ge)))
+    d <- logdc + log(or) * support
+    d <- exp(d - max(d))
+    d <- d / sum(d)
+    c(sum(d[support <= x]), sum(d[support >= x_ge]))
+  }
+
+  refine_upper <- function(lo_b, hi_b, x_ge) {
+    if (lo_b <= 0) lo_b <- .Machine$double.xmin
+    if (hi_b <= lo_b) return(hi_b)
+    nd <- 25L
+    for (it in seq_len(50L)) {
+      ors <- lo_b + (hi_b - lo_b) * (0:nd) / nd
+      log_mat <- outer(support, log(ors)) + logdc
+      col_max <- apply(log_mat, 2L, max)
+      d_mat <- exp(sweep(log_mat, 2L, col_max, "-"))
+      d_mat <- sweep(d_mat, 2L, colSums(d_mat), "/")
+      F_v <- colSums(d_mat[support <= x, , drop = FALSE])
+      Fbar_v <- colSums(d_mat[support >= x_ge, , drop = FALSE])
+      bnd_lo <- F_v[-1L] + Fbar_v[-(nd + 1L)]
+      bnd_hi <- F_v[-(nd + 1L)] + Fbar_v[-1L]
+      if (max(bnd_hi) <= alpha) return(NA_real_)
+      if (min(bnd_lo) > alpha) return(hi_b)
+      new_hi <- max(ors[2:(nd + 1L)][bnd_hi > alpha])
+      new_lo <- if (any(bnd_lo > alpha)) max(ors[2:(nd + 1L)][bnd_lo > alpha]) else lo_b
+      if (new_hi - new_lo <= tol * max(1e-12, new_lo)) return(new_hi)
+      if (new_hi - new_lo >= 0.5 * (hi_b - lo_b)) nd <- min(2000L, nd * 2L)
+      lo_b <- new_lo
+      hi_b <- new_hi
+    }
+    hi_b
+  }
+
+  y_seq <- (x + 1L):hi
+  ints <- exp((logdc_x - logdc[y_seq - lo + 1L]) / (y_seq - x))
+  ny <- length(y_seq)
+
+  top_or <- ints[ny]
+  if (is.finite(top_or) && p_le_ge(top_or, hi)[1L] > alpha) {
+    f_root <- function(log_or) alpha - p_le_ge(exp(log_or), hi)[1L]
+    hi_log <- log(top_or)
+    step <- 1
+    while (f_root(hi_log + step) < 0 && hi_log + step < 30) step <- step * 2
+    if (f_root(min(30, hi_log + step)) < 0) return(Inf)
+    return(exp(uniroot(f_root, c(hi_log, min(30, hi_log + step)), tol = tol)$root))
+  }
+
+  start_idx <- ny
+  if (ny > 50L && is.finite(u_cent)) {
+    cand <- which(ints >= u_cent * 2)
+    if (length(cand) > 0L) {
+      start_idx <- min(ny, cand[1L] + 5L)
+      while (start_idx < ny) {
+        ub_chk <- p_le_ge(ints[start_idx - 1L], y_seq[start_idx])[1L] +
+                  p_le_ge(ints[start_idx], y_seq[start_idx])[2L]
+        if (ub_chk <= alpha) break
+        start_idx <- min(ny, start_idx + 10L)
+      }
+    }
+  }
+
+  if (start_idx >= 2L) {
+    for (idx in start_idx:2L) {
+      theta_lo <- ints[idx - 1L]
+      theta_hi <- ints[idx]
+      if (!is.finite(theta_hi)) next
+      y <- y_seq[idx]
+      ub <- p_le_ge(theta_lo, y)[1L] + p_le_ge(theta_hi, y)[2L]
+      if (ub > alpha) {
+        res <- refine_upper(theta_lo, theta_hi, y)
+        if (!is.na(res)) return(res)
+      }
+    }
+  }
+  ints[1L]
+}
+
+#' Exact Confidence Interval for Two-Sided Minimum-Likelihood Fisher's Exact Test
+#'
+#' Computes lower and upper exact confidence limits matching \code{stats::fisher.test()}
+#' two-sided p-values by exploiting column-swap odds-ratio inversion symmetry.
+#' @param tab A 2x2 contingency table.
+#' @param fisher_res Output object from \code{stats::fisher.test()}.
+#' @param alpha Significance level (e.g., 0.05 for a 95% confidence interval).
+#' @param tol Relative convergence tolerance.
+#' @note This function is for internal BIGDAWG use only.
+.fisher_minlike_ci <- function(tab, fisher_res, alpha = 0.05, tol = 1e-6) {
+  upper <- .fisher_minlike_upper(tab, fisher_res$conf.int[2L], alpha = alpha, tol = tol)
+  l_cent <- fisher_res$conf.int[1L]
+  u_swapped <- if (l_cent > 0) 1 / l_cent else Inf
+  lower <- 1 / .fisher_minlike_upper(tab[, c(2L, 1L), drop = FALSE], u_swapped, alpha = alpha, tol = tol)
+  c(lower, upper)
+}
+
 #' Case-Control Odds ratio calculation and graphing
 #'
 #' cci function port epicalc version 2.15.1.0 (Virasakdi Chongsuvivatwong, 2012)
@@ -34,7 +152,7 @@ cci <- function (caseexp, controlex, casenonex, controlnonex, cctable = NULL, gr
     table1 <- as.table(get("cctable"))
   }
 
-  fisher <- fisher.test(table1)
+  fisher <- fisher.test(table1, conf.level = 1 - alpha)
   caseexp <- table1[2, 2]
   controlex <- table1[1, 2]
   casenonex <- table1[2, 1]
@@ -51,7 +169,11 @@ cci <- function (caseexp, controlex, casenonex, controlnonex, cctable = NULL, gr
   }
 
   if (exact.ci.or) {
-    ci.or <- as.numeric(fisher$conf.int)
+    ci.or <- if (fisher.or) {
+      .fisher_minlike_ci(table1, fisher, alpha = alpha)
+    } else {
+      as.numeric(fisher$conf.int)
+    }
   } else {
     #ci.or <- or * exp(c(-1, 1) * qnorm(1 - alpha/2) * se.ln.or)
     ci.or <- c( exp(log(or) - ( qnorm(1 - alpha/2) * se.ln.or) ), exp(log(or) + ( qnorm(1 - alpha/2) * se.ln.or) ) )
